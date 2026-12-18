@@ -10,7 +10,7 @@ end
 
 require 'cucumber/rails'
 require 'json_spec/cucumber'
-require 'sunspot_test/cucumber'
+require 'sunspot_test'
 require 'capybara/email'
 require 'fileutils'
 require 'rspec/expectations'
@@ -18,26 +18,61 @@ require 'selenium-webdriver'
 require 'omniauth'
 require 'factory_bot_rails'
 
-# Safety check: Cucumber must never run against
-# Development, Demo or Production environments.
+# Safety check: Cucumber must only run in the test environment.
 raise 'Cucumber must run in the test environment' unless Rails.env.test?
 
-# FactoryBot configuration.
-#
-# FactoryBot Rails automatically loads factories from spec/factories
-# when Rails initializes.
-#
+# ------------------------------------------------------------------
+# Solr
+# ------------------------------------------------------------------
+
+# Solr is managed by Docker and initialized before Cucumber starts.
+# Preserve the original SunspotTest hooks without starting another
+# Solr server inside the application container.
+
+Before('@searchrunning') do
+  $sunspot = true
+end
+
+# Stub Solr for scenarios that do not require search functionality.
+Before('not @search') do
+  SunspotTest.stub
+end
+
+# Use the real Docker-managed Solr instance for search scenarios.
+Before('@search') do
+  SunspotTest.unstub
+
+  # Prevent accidental deletion of a non-test Solr index.
+  solr_url = Sunspot.session.config.solr.url.to_s
+
+  unless solr_url.delete_suffix('/') == 'http://sunspot:8983/solr/test'
+    raise "Unexpected test Solr endpoint: #{solr_url}"
+  end
+
+  Sunspot.remove_all!
+  Sunspot.commit
+end
+
+# Make indexed changes available after every search step.
+AfterStep('@search') do
+  Sunspot.commit
+end
+
+# ------------------------------------------------------------------
+# FactoryBot
+# ------------------------------------------------------------------
+
 # Medusa maintains separate factories for Cucumber and RSpec.
-# Explicitly select the Cucumber factory directory and reload the
-# factory registry to remove previously loaded RSpec definitions.
-#
-# This configuration is restricted to the Cucumber process and
-# does not affect the standalone RSpec test suite.
+# Reload only the Cucumber factories for this process.
 FactoryBot.definition_file_paths = [
   Rails.root.join('features', 'factories').to_s
 ]
 
 FactoryBot.reload
+
+# ------------------------------------------------------------------
+# Cucumber helpers and assertions
+# ------------------------------------------------------------------
 
 World(Capybara::Email::DSL)
 World(RSpec::Matchers)
@@ -45,14 +80,14 @@ World(RSpec::Matchers)
 # Support both legacy .should and modern expect assertions.
 RSpec::Expectations.configuration.syntax = %i[expect should]
 
-# OmniAuth Developer Strategy authentication.
-# Replaces the legacy OmniAuth Identity authentication
-# previously used by Cucumber.
+# ------------------------------------------------------------------
+# Authentication
+# ------------------------------------------------------------------
+
+# OmniAuth Developer Strategy replaces legacy OmniAuth Identity.
 OmniAuth.config.test_mode = true
 
 # Allow GET requests to initiate OmniAuth during testing.
-# OmniAuth 2.x otherwise defaults to POST requests.
-# This configuration is restricted to Cucumber.
 OmniAuth.config.allowed_request_methods = %i[get post]
 
 # Suppress GET request warnings in the test environment.
@@ -68,7 +103,10 @@ After do
   OmniAuth.config.mock_auth[:developer] = nil
 end
 
-# Capybara configuration.
+# ------------------------------------------------------------------
+# Capybara and Selenium
+# ------------------------------------------------------------------
+
 Capybara.default_selector = :css
 Capybara.match = :prefer_exact
 Capybara.server = :puma
@@ -143,10 +181,7 @@ Capybara.javascript_driver = :medusa_headless_chrome
   end
 end
 
-# Download scenarios may have both @javascript and
-# @selenium_chrome_headless_downloading tags.
-# Override javascript_driver so that the download-enabled
-# browser is selected.
+# Select the download-enabled browser for download scenarios.
 Around('@selenium_chrome_headless_downloading') do |_scenario, run|
   previous_js_driver = Capybara.javascript_driver
 
@@ -161,8 +196,6 @@ Around('@selenium_chrome_headless_downloading') do |_scenario, run|
 end
 
 # Use RackTest for legacy Mechanize-tagged scenarios.
-# Individual tests may need adjustment if they relied
-# on Mechanize-specific features.
 Around('@mechanize') do |_scenario, run|
   begin
     Capybara.current_driver = :rack_test
@@ -178,26 +211,34 @@ Before('@selenium_chrome_headless_downloading') do
   FileUtils.mkdir_p(CAPYBARA_DOWNLOAD_DIR)
 end
 
-# Database cleanup.
-# Explicitly allow the isolated Docker PostgreSQL test database.
-# Preserve DatabaseCleaner's protection against accidental
-# cleanup of other remote databases.
+# ------------------------------------------------------------------
+# Database cleanup
+# ------------------------------------------------------------------
+
+# Explicitly allow only the isolated Docker PostgreSQL test database.
+# Preserve DatabaseCleaner's remote database safety protection.
 DatabaseCleaner.url_allowlist = [
   'postgres://root:medusa@postgres:5432/medusa_test'
 ]
 
 # RackTest scenarios use transactions.
-# JavaScript scenarios use truncation because the browser
-# and application may use separate database connections.
+# JavaScript scenarios use truncation because the application and
+# browser may use separate database connections.
 DatabaseCleaner.strategy = :transaction
 Cucumber::Rails::Database.javascript_strategy = :truncation
 
-# Existing JSON step helper.
+# ------------------------------------------------------------------
+# JSON helpers
+# ------------------------------------------------------------------
+
 def last_json
   page.source
 end
 
-# Preserve existing database seed helper.
+# ------------------------------------------------------------------
+# Database seeding
+# ------------------------------------------------------------------
+
 def ensure_db_is_seeded
   load Rails.root.join('db', 'seeds.rb') if StaticPage.count.zero?
 end
@@ -206,7 +247,10 @@ Before do
   ensure_db_is_seeded
 end
 
-# Optional HTML debugging.
+# ------------------------------------------------------------------
+# Optional HTML debugging
+# ------------------------------------------------------------------
+
 # Enable using CUCUMBER_DUMP_HTML=1.
 if ENV['CUCUMBER_DUMP_HTML'] == '1'
   require_relative 'html_dumper'
