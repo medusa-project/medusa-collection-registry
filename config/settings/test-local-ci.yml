@@ -1,40 +1,40 @@
-#allowed amqp accrual clients
-#for each a storage root with the same name must be configured in the storage.amqp section
+# Medusa Collection Registry - Docker test configuration
+# Rails 8.1 / Ruby 3.4
+# For isolated Docker tests only.
+
+# Allowed AMQP accrual clients.
+# Each client must have a corresponding storage root.
 admin:
   :netids: admin
   :localpass: localpass
+
 amqp_accrual:
   placeholder_md5: generate_SecureRandom_hex
   idb:
-    #set to false to turn off this accrual client
+    # Set to false to turn off this accrual client.
     active: true
-    #set to true to allow deletion messages to work
+    # Allow deletion messages.
     allow_delete: true
-    #queue for processing accruals
+    # Queue for processing accruals.
     delayed_job_queue: idb
-    #amqp queues for exchanging messages about accruals with this client
+    # AMQP queues for exchanging accrual messages.
     incoming_queue: idb_to_medusa_test
     outgoing_queue: medusa_to_idb_test
-    #file group that will take content from this accrual client
+    # File group that receives content from this client.
     file_group_id: 1234
-    #whether or not to return some extra information in amqp messages - this may be restructured to allow clients to be
-    #configured to get exactly the information they want
     return_directory_information: true
+
   dspace:
-    #set to false to turn off this accrual client
     active: true
-    #set to true to allow deletion messages to work
     allow_delete: true
-    #queue for processing accruals
     delayed_job_queue: dspace
-    #amqp queues for exchanging messages about accruals with this client
     incoming_queue: dspace_to_medusa_test
     outgoing_queue: medusa_to_dspace_test
-    #file group that will take content from this accrual client
     file_group_id: 5678
-    #whether or not to return some extra information in amqp messages - this may be restructured to allow clients to be
-    #configured to get exactly the information they want
     return_directory_information: true
+
+# Assessor configuration.
+# Placeholder ECS settings for local testing.
 assessor:
   cluster: na
   subnets:
@@ -45,112 +45,146 @@ assessor:
   container_name: na
   platform_version: "0.0.0"
   task_definition: na
+
+# AWS configuration.
+# Use local mock queues instead of AWS.
 aws:
   queue_mode: local
   region: us-east-2
+
 book_tracker:
   items_url: https://book-tracker.example.com/books
   tasks_url: https://book-tracker.example.com/tasks
-#If this is set then Workflow::AccrualJobs (and potentially other accruals in the future) may use a
-#separate copying server to do copying work. The queues are hooked up with the medusa.amqp information.
-#The copying server is used if both the source and target root names appear in the 'roots' config below,
-#where these roots are the the names used in the storage section. It is assumed that the copying server
-#is configured to translate these root names to the correct storage endpoints.
+
+# Optional copying server configuration.
+# Root names must correspond to configured storage roots
+# when this functionality is exercised.
 copy_server:
   incoming_queue: copier_to_medusa_test
   outgoing_queue: medusa_to_copier_test
   roots:
     - storage_root_name_1
     - storage_root_name_2
-#The root of the DLS application, needed to make links and such from the collection registry
+
+# DLS application URL used for generating links.
 dls:
   base_url: https://dls.example.com
-#this is a map of netids to an array of collection ids - the users will get
-#download and export permissions on files in that collection. Intended to allow this in
-#a temporary, ad-hoc fashion
+
+# Map of netids to collection IDs with download
+# and export permissions.
 download_users: {}
-#settings for communication with downloader
+
+# Settings for communication with the downloader.
 downloader:
-  #downloader root - configured on the other side as well
   root: medusa
-  #queues to use
   incoming_queue: downloader_to_medusa_test
   outgoing_queue: client_to_downloader_test
-  #Bunny style amqp connection options - note that these are distinct from the main amqp options because the downloader
-  #may be on a different vhost/etc.
-  amqp: {}
+
+  # Downloader AMQP connection options.
+  # Use the Docker RabbitMQ service instead of localhost.
+  amqp:
+    host: rabbitmq
+    port: 5672
+    user: medusa
+    password: medusa
+    vhost: /
+
+# FITS configuration.
+# Retain existing settings because no FITS service
+# is currently defined in Docker Compose.
 fits:
-  #default size to do
   batch_size: 1000
-  #In certain cases it may be advantageous to call a fits binary directly, but this is optional
   binary: tbd
-  #url for fits server
   server_url: http://localhost:4567
   incoming_queue: fits_to_medusa_test
   outgoing_queue: medusa_to_fits_test
-#medusa_host is used by the models to help generate the appropriate URLs to
+
+# Host used by models to generate appropriate URLs.
 medusa_host: medusa.library.illinois.edu
-#queue configuration
+
+# SQS mock configuration.
+# Use the Docker service hostname instead of localhost.
 message_queues:
-  assessor_to_medusa_url: http://localhost:9324/queue/assessor-to-medusa
-#connection to the iiif image server
+  assessor_to_medusa_url: http://sqs-mock:9324/queue/assessor-to-medusa
+
+# IIIF image server configuration.
 iiif:
   host: localhost
   port: 43002
   root: iiif/2
+
+# LDAP configuration.
+# Supply the password through an environment variable
+# if LDAP authentication is required during testing.
 ldap:
   host: ad.uillinois.edu
   port: 389
   protocol: tls
   user: CN=IDEALSLookup,OU=SU Accounts,OU=Library,OU=Urbana,DC=ad,DC=uillinois,DC=edu
-  passwd: "@-?Refactoring7@-?"
+  passwd: <%= ENV.fetch('MEDUSA_LDAP_PASSWORD', 'na').inspect %>
   base: DC=ad,DC=uillinois,DC=edu
   search: ^CN=([^,]+),((CN|OU)=[^,]+,)*DC=ad,DC=uillinois,DC=edu$
+
+# Optional system name for email subject prefixes.
 mailer:
-  #You can set the following to add an extra bit into the subjects of emails that go out,
-  #making is easier to distinguish production/staging/etc. This is done with an interceptor in config/initializers.
   # system_name:
-#general medusa configuration
+
+# General Medusa configuration.
 medusa:
-  #medusa server information for generating certain urls that need more than just the path
+  # Medusa server information used for generating URLs.
   server: http://localhost:3000
-  #'cfs' staging file config. Note that this doesn't strictly need to be a dx/cfs file system,
-  #but we use that name in order to distinguish from our internal bit file stuff for now.
+
+  # CFS staging file configuration.
   cfs:
-    #optional - set if you have a local fits to use
     fits_home: na
-  #This opens a few actions to basic auth so that machine clients can use them
+
+  # Basic authentication for machine clients.
   basic_auth: "machine_user:machine_password"
-  #AD groups used to allow use and full administration of medusa
-  medusa_users_group: na
-  medusa_admins_group: na
-  medusa_project_admins_group: na
-  medusa_superusers_group: na
-  #approximate number of days to elapse between fixity checks
+
+  # Simulated Active Directory groups for test authorization.
+  # GroupResolver::Test uses these distinct group names
+  # to determine user permissions from their net IDs.
+  #
+  # Admin users belong to the admin and user groups.
+  # Superusers belong to the superuser and user groups.
+  # Project users belong to the project admin and user groups.
+  # Regular users belong only to the user group.
+  #
+  # These must not all use the same placeholder value,
+  # otherwise the resolver cannot distinguish permissions.
+  # No actual LDAP groups are required by the test resolver.
+  medusa_users_group: medusa-users
+  medusa_admins_group: medusa-admins
+  medusa_project_admins_group: medusa-project-admins
+  medusa_superusers_group: medusa-superusers
+
+  # Approximate number of days between fixity checks.
   fixity_interval: 9999
+
+  # AMQP queues for communication with the fixity server.
   fixity_server:
-    #AMQP queues to communicate with fixity server
     outgoing_queue: medusa_to_fixity_test
     incoming_queue: fixity_to_medusa_test
-  #You can set anything here that you might pass to Bunny.new. Anything you don't set just gets the Bunny default.
-  #Typical fields needed for our setup are shown below.
+
+  # RabbitMQ connection options passed to Bunny.
+  # Use the Docker service hostname instead of localhost.
+  # Credentials must match docker-compose.test.yml.
   amqp:
-    #FOR LOCAL USE
+    host: rabbitmq
     port: 5672
-  #FOR USE WITH TEST SERVER
-  #    ssl: true
-  #    host: rabbitmq-dev.library.illinois.edu
-  #    user: medusa
-  #    password: cestUmTi
-  #    vhost: medusa-test
-  #    verify_peer: false
+    user: medusa
+    password: medusa
+    vhost: /
+
   public_view_on: false
 
+# Use local SQS queues for testing.
 sqs:
   queue_mode: local
 
-
-#configuration for Omniauth::Shibboleth
+# OmniAuth Shibboleth configuration.
+# Shibboleth is not used for Docker test authentication.
+# Test authentication uses the OmniAuth Developer Strategy.
 shibboleth:
   host: na
   uid_field: na
@@ -159,65 +193,85 @@ shibboleth:
   request_type: header
   info_fields:
     email: mail
+
+# ActionMailer SMTP configuration.
 smtp:
-  #These are settings as expected for ActionMailer::Base.smtp_settings
   smtp_settings:
     address: na
     domain: na
   web_host: "localhost:3000"
-#These are config for roots or lists of roots as required by the medusa_storage gem.
-#You may want to use YAML facilities to extract commonalities for S3 roots if they exist
+
+# Storage roots used by the medusa_storage gem.
+# All filesystem roots are isolated under /app/tmp.
 storage:
+
+  # Main S3-compatible storage root.
+  # Silo replaces MinIO AIStor to avoid license restrictions.
+  # Retain the minio Docker service name for compatibility.
   main_root:
     :type: s3
     :endpoint: "http://minio:9000"
     :region: "us-east-2"
-    :aws_access_key_id: "minioadmin"
-    :aws_secret_access_key: "minioadmin"
+
+    # Credentials must match MINIO_ROOT_USER and
+    # MINIO_ROOT_PASSWORD in docker-compose.test.yml.
+    :aws_access_key_id: "MinioUser"
+    :aws_secret_access_key: "OpenSesame"
+
+    # Required for local S3-compatible storage.
     :force_path_style: true
+
+    # This bucket must exist before running Cucumber.
     :bucket: medusa-local-main
-  #For some operations if the main bucket is S3, it is useful and much more efficient to have this
-  #bucket also mounted via 'rclone mount'. If that is done, configure a filesystem root under
-  #the main_root_rclone key. For example, FITS generation and running 'file' are much
-  #improved this way, requiring no temporary copy of the S3 object to be created. In fact,
-  #this _could_ be used more generally - all that is required is that things that use it only read
-  #and that whatever it _is_ exposes the main_root as a filesystem. So in a theoretical sense it
-  #would work if that were, say, an AWS storage gateway, an alternate fuse type mount of a bucket, etc.
+
+  # Optional rclone filesystem mount.
+  # Not required for local Docker testing.
   main_root_rclone: ~
-  #set this if there is a backup location. It is used only with the file_group delete
-  #procedure in order to make the final delete apply to the backup copy as well.
+
+  # Optional backup storage root.
   main_root_backup: ~
+
+  # Storage roots for AMQP accrual clients.
   amqp:
     - :name: idb
       :type: filesystem
-      :path: <%= Rails.root %>/tmp/idb-staging/test
-#where project content for automatic ingest is staged
+      :path: /app/tmp/idb-staging/test
+
+  # Staging location for automatic project ingest.
   project_staging:
     :name: project_staging
     :type: filesystem
-    :path: tbd
-  #location to use for temporary storage - note on S3 EC2 machines you might
-  #want to put this on an EFS volume, as their local storage is typically small.
-  #Note that we have code to use local storage for 'small' files, whatever that
-  #means, that will eventually be configurable
-  tmpdir: tbd
-  #For each root the name gives a tag to be shown to start in the browser when accruing
+    :path: /app/tmp/test-storage/project_staging
+
+  # Temporary filesystem storage.
+  tmpdir: /app/tmp/test-storage/temp
+
+  # Storage roots available when creating accruals.
   accrual:
     - :name: staging-1
       :type: filesystem
-      :path: tbd
+      :path: /app/tmp/test-storage/staging-1
+
+  # Assessor filesystem storage.
   assessor:
     :name: assessor
     :type: filesystem
-    :path: tbd
+    :path: /app/tmp/test-storage/assessor
+
+  # FITS filesystem storage.
   fits:
     :name: fits
     :type: filesystem
-    :path: tbd
+    :path: /app/tmp/test-storage/fits
+
+  # Report generation storage.
   reports:
     :name: reports
     :type: filesystem
-    :path: tbd
+    :path: /app/tmp/test-storage/reports
+
+# Globus configuration.
+# Placeholder values for local testing.
 globus:
   client_id: na
   client_secret: na
@@ -225,11 +279,14 @@ globus:
     - :name: na
       :uuid: na
       :path: /
+
+# Alma integration configuration.
 alma:
   :host: na
   :key: na
-#settings for triple store integration
-#triple_store:
-#  triple_store_base_url: http://localhost:3030/test
-#  medusa_base_url: http://localhost:3000
-#  medusa_rdf_prefix: https://medusa.library.illinois.edu/terms/
+
+# Optional triple store integration.
+# triple_store:
+#   triple_store_base_url: http://localhost:3030/test
+#   medusa_base_url: http://localhost:3000
+#   medusa_rdf_prefix: https://medusa.library.illinois.edu/terms/
