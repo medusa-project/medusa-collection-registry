@@ -3,83 +3,175 @@ services:
     build:
       context: .
       dockerfile: docker/medusa/Dockerfile-test
+
     depends_on:
-      - postgres
-      - rabbitmq
-      - memcached
-      - sunspot
-      - sqs-mock
-      - minio
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      memcached:
+        condition: service_started
+      sunspot:
+        condition: service_started
+      sqs-mock:
+        condition: service_started
+      minio:
+        condition: service_healthy
+
     ports:
       - "3001:3000"
+
     volumes:
       - .:/app
+
     environment:
       RAILS_ENV: test
+
+      # PostgreSQL
       POSTGRES_DB: medusa_test
       POSTGRES_USER: root
       POSTGRES_PASSWORD: medusa
       POSTGRES_HOST: postgres
       DATABASE_URL: postgres://root:medusa@postgres:5432/medusa_test
+
+      # RabbitMQ
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_URL: amqp://medusa:medusa@rabbitmq:5672
+
+      # S3-compatible test storage
       MINIO_ROOT_USER: MinioUser
       MINIO_ROOT_PASSWORD: OpenSesame
-    command: >
-      bash -c 'rm -f /app/tmp/pids/server.pid && \
-        /usr/local/bin/docker-entrypoint-test bundle exec rspec'
+
+      # Prevent EC2 metadata credential lookups.
+      AWS_EC2_METADATA_DISABLED: "true"
+
+      # Test suite selection.
+      # Defaults to RSpec unless Cucumber is specified.
+      TEST_SUITE: ${TEST_SUITE:-rspec}
+      CUCUMBER_PUBLISH_QUIET: "true"
+
+    command:
+      - bash
+      - -ec
+      - |
+        rm -f /app/tmp/pids/server.pid
+
+        case "$$TEST_SUITE" in
+          rspec|cucumber)
+            echo "Running $$TEST_SUITE tests"
+            ;;
+          *)
+            echo "Unsupported test suite: $$TEST_SUITE"
+            exit 1
+            ;;
+        esac
+
+        # Wait for Solr and initialize the test core.
+        bash /app/docker/medusa/initialize-test-solr.sh
+
+        # Initialize the Rails test environment and run tests.
+        exec /usr/local/bin/docker-entrypoint-test \
+          bundle exec "$$TEST_SUITE"
 
   postgres:
     image: postgres:12-alpine
+
     environment:
       POSTGRES_DB: medusa_test
       POSTGRES_USER: root
       POSTGRES_PASSWORD: medusa
+
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    restart: always
+
     ports:
       - "5432:5432"
 
+    restart: always
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U root -d medusa_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   rabbitmq:
     image: rabbitmq
+
+    environment:
+      RABBITMQ_DEFAULT_USER: medusa
+      RABBITMQ_DEFAULT_PASS: medusa
+
     ports:
       - "5672:5672"
+
     restart: always
+
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
 
   memcached:
     image: memcached
+
     ports:
       - "11211:11211"
+
     restart: always
 
   sunspot:
+    # Legacy Solr image requires AMD64 on Apple Silicon.
+    platform: linux/amd64
+
     hostname: sunspot
+
     build:
       context: docker/sunspot/.
+
     ports:
       - "8983:8983"
+
     restart: always
 
   sqs-mock:
+    # Preserve compatibility with the legacy ElasticMQ image.
+    platform: linux/amd64
+
     build:
       context: docker/sqs-mock/.
       dockerfile: Dockerfile
+
     ports:
       - "9324:9324"
+
     restart: always
 
   minio:
-    image: quay.io/minio/aistor/minio:RELEASE.2026-04-11T03-20-12Z
+    image: docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+
     environment:
       MINIO_ROOT_USER: MinioUser
       MINIO_ROOT_PASSWORD: OpenSesame
+
     command: server /data --console-address ":9001"
+
     ports:
       - "9000:9000"
       - "9001:9001"
+
     volumes:
-      - minio_data:/data
+      - silo_data:/data
+
     restart: always
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
 volumes:
   postgres_data:
-  minio_data:
+  silo_data:

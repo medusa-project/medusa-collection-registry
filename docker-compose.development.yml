@@ -1,4 +1,3 @@
-version: "3.7"
 
 services:
   medusa-development:
@@ -6,7 +5,7 @@ services:
       context: .
       dockerfile: docker/medusa/Dockerfile-development
     depends_on:
-      - postgres
+      - postgres-demo
       - rabbitmq
       - memcached
       - sunspot
@@ -19,18 +18,41 @@ services:
       - /app/tmp
     environment:
       RAILS_ENV: development
-      DATABASE_URL: postgres://root:medusa@postgres:5432/medusa
+      DATABASE_URL: postgres://root:medusa@postgres-demo:5432/medusa
 
-    command: >
-      bash -c 'rm -f /app/tmp/pids/server.pid && \
-        wait-for-it postgres:5432 -- && \
-        wait-for-it rabbitmq:5672 -- && \
-        wait-for-it memcached:11211 -- && \
-        wait-for-it minio:9000 -- && \
-        bundle exec rails db:create db:schema:load db:seed && \
-        echo "Starting Rails server..." && \
-        bundle exec rails server -b 0.0.0.0'
+    # Disable the image entrypoint for Development.
+    # Rails loads Medusa settings during initialization.
+    entrypoint: []
 
+    # Database is restored from medusa_demo.dump.
+    # Do not recreate or reset it during startup.
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        rm -f /app/tmp/pids/server.pid
+
+        wait-for-it postgres-demo:5432 --
+        wait-for-it rabbitmq:5672 --
+        wait-for-it memcached:11211 --
+        wait-for-it minio:9000 --
+
+        echo "Starting Rails development server..."
+        exec bundle exec rails server -b 0.0.0.0
+
+  # PostgreSQL 17 for Development (restored Demo database).
+  postgres-demo:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: medusa
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: medusa
+    volumes:
+      - postgres_demo_data:/var/lib/postgresql/data
+    restart: always
+
+  # Preserve PostgreSQL 12 for the existing RSpec test environment.
   postgres:
     image: postgres:12-alpine
     environment:
@@ -57,30 +79,29 @@ services:
 
   sunspot:
     hostname: sunspot
+    platform: linux/amd64
     build:
       context: docker/sunspot/.
     ports:
       - "8983:8983"
     restart: always
-    # platform: linux/amd64 #todo- uncomment if machine runs on amd64
 
   sqs-mock:
     build:
       context: docker/sqs-mock/.
       dockerfile: Dockerfile
-    # platform: linux/amd64 #todo- uncomment if machine runs on amd64
     ports:
       - "9324:9324"
     restart: always
 
   minio:
-    image: minio/minio
+    image: quay.io/minio/aistor/minio:RELEASE.2026-04-11T03-20-12Z
     environment:
       MINIO_ROOT_USER: MinioUser
       MINIO_ROOT_PASSWORD: OpenSesame
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000" #"9002:9000" #todo- replace port if minio uses port 9000 for other apps on your machine
+      - "9000:9000"
       - "9001:9001"
     volumes:
       - minio_data:/data
@@ -88,4 +109,5 @@ services:
 
 volumes:
   postgres_data:
+  postgres_demo_data:
   minio_data:

@@ -107,21 +107,54 @@ def parse_action(action)
   end
 end
 
+# Authenticate through OmniAuth using the RackTest session.
 def rack_login(user_type)
-  case user_type
-    when 'a public user'
-      post '/logout'
-    when 'a visitor'
-      post '/auth/developer/callback', {name: 'visitor@example.com', email: 'visitor@example.com'}
-    when 'a user'
-      post '/auth/developer/callback', {name: 'user@example.com', email: 'user@example.com'}
-    when 'a manager'
-      post '/auth/developer/callback', {name: 'manager@example.com', email: 'manager@example.com'}
-    when /ldap user (.*)/
-      post '/auth/developer/callback', {name: $1, email: $1}
-    else
-      raise 'Unexpected user type'
-  end
+  raise 'Test authentication only' unless Rails.env.test?
+
+  previous_mock = OmniAuth.config.mock_auth[:developer]
+
+  # Clear the previous user's session before switching roles.
+  post '/logout'
+
+  return if user_type.strip == 'a public user'
+
+  email = case user_type.strip
+          when 'a visitor'
+            'visitor@example.com'
+          when 'a user'
+            'user@example.com'
+          when 'a manager'
+            'manager@example.com'
+          when 'an admin', 'a admin'
+            'admin@example.com'
+          when /ldap user (.*)/
+            Regexp.last_match(1)
+          else
+            raise "Unexpected user type: #{user_type}"
+          end
+
+  # Simulate the authentication response from the Developer strategy.
+  OmniAuth.config.mock_auth[:developer] = OmniAuth::AuthHash.new(
+    provider: 'developer',
+    uid: email,
+    info: {
+      name: email,
+      email: email
+    }
+  )
+
+  # Initiate authentication through the middleware.
+  post '/auth/developer'
+
+  expect(last_response.redirect?).to be_truthy
+
+  # Follow the redirect to SessionsController#create.
+  follow_redirect!
+
+  expect(last_response.redirect?).to be_truthy
+  expect(URI.parse(last_response.location).path).to eq(root_path)
+ensure
+  OmniAuth.config.mock_auth[:developer] = previous_mock
 end
 
 def check_result(expected_result)

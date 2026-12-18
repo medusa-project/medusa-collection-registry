@@ -120,7 +120,7 @@ medusa:
     #optional - set if you have a local fits to use
     fits_home: na
   #This opens a few actions to basic auth so that machine clients can use them
-  basic_auth: na:na
+  basic_auth: "machine_user:machine_password"
   #AD groups used to allow use and full administration of medusa
   medusa_users_group: na
   medusa_admins_group: na
