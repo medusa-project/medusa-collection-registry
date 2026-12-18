@@ -1,10 +1,10 @@
 #!/bin/bash
 set -e
 
-# Initialize test configuration.
-if [ ! -f config/settings/test.local.yml ]; then
-  echo "Creating test.local.yml from test-local-ci.yml..."
-  cp config/settings/test-local-ci.yml config/settings/test.local.yml
+# Initialize Solr configuration for fresh checkouts.
+if [ ! -f config/sunspot.yml ]; then
+  echo "Creating sunspot.yml from sunspot.yml.template..."
+  cp config/sunspot.yml.template config/sunspot.yml
 fi
 
 # Wait for dependent services.
