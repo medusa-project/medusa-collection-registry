@@ -66,6 +66,9 @@ Feature: File Group Deletion
     And I fill in fields:
       | Approver reason | Time for this to go |
     And I click on 'Approve'
+    # Wait for the browser to complete the approval request
+    # before checking the persisted workflow state.
+    Then the file group deletion decision form should be closed
     And there should be 1 file group deletion workflow in state 'email_requester_accept'
     And there should be 1 file group deletion workflow delayed job
 
@@ -107,6 +110,9 @@ Feature: File Group Deletion
     And I fill in fields:
       | Approver reason | Still needed |
     And I click on 'Reject'
+    # Wait for the browser to complete the rejection request
+    # before checking the persisted workflow state.
+    Then the file group deletion decision form should be closed
     And there should be 1 file group deletion workflow in state 'email_requester_reject'
     And there should be 1 file group deletion workflow delayed job
 
@@ -129,4 +135,3 @@ Feature: File Group Deletion
     And 'superadmin@example.com' should receive an email with subject 'Medusa: File Group deletion cancelled - content restored'
     And there should be 1 file group deletion workflow in state 'end'
     And there should be 1 file group deletion workflow delayed job
-

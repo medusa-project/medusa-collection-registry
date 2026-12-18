@@ -11,6 +11,9 @@ Feature: Project Items
       | 30078923456789 | 98765  |       | CatCat | My cat note | ABC789      | batch_2 | Cats        |            | 0001        | DVD          | false    |
       | 30045623456789 | 76543  |       | Buster |             |             | batch_1 |             | Bustard    |             |              | true     |
 
+  # Verify the project items table and confirm that item numbers
+  # retain their leading zeros on the individual item page
+  # and in the database.
   Scenario: Project page contains a table of items
     Given I am logged in as a project_mgr
     When I view the project with title 'Scanning'
@@ -18,15 +21,24 @@ Feature: Project Items
     And I should see all of:
       | 30012323456789 | Dogs | Ruthie | My note | XYZ123 | batch_1 | 54321 | true |
     And I should see all of:
-      | 30078923456789 | CatCat | My cat note | ABC789 | batch_2 | Cats | 98765 | 0001 | DVD | false |
+      | 30078923456789 | CatCat | My cat note | ABC789 | batch_2 | Cats | 98765 | DVD | false |
     And I should see 'Bustard'
+    When I view the item with barcode '30078923456789'
+    Then I should see all of:
+      | 0001 | DVD |
+    And the item with fields should exist:
+      | barcode        | item_number |
+      | 30078923456789 | 0001        |
 
+  # Use the download-enabled Chromium driver and validate
+  # the contents of the actual downloaded CSV file.
+  @selenium_chrome_headless_downloading
   Scenario: Obtain CSV file of items
     Given I am logged in as a project_mgr
     When I view the project with title 'Scanning'
     And I click on 'Export'
     And I click on 'CSV'
-    Then I should receive a file 'items.csv' of type 'text/csv' matching:
+    Then I should have downloaded a CSV file 'items.csv' matching:
       | 30012323456789 | 54321 | Dogs | Ruthie | 30078923456789 | 98765 | Cats | CatCat | 0001 | DVD | true |
 
   Scenario: View individual item page
@@ -84,27 +96,38 @@ Feature: Project Items
       | barcode        | title    | author | ingested |
       | 30045623456781 | Catch-22 | Heller | true     |
 
-  #Note that this looks up this item in the live catalog
+  # Use a representative Alma XML response instead of connecting
+  # to the live library catalog.
+  #
+  # Verify the actual Medusa XML parsing, controller, JavaScript
+  # form population and persistence of catalog metadata.
+  @catalog_lookup
   Scenario: Use auto barcode lookup with javascript interface
     Given I am logged in as a project_mgr
     When I view the project with title 'Scanning'
     And I click on 'Add Item'
     And I fill in fields:
       | Barcode | 30112017234789 |
-    And I wait 1 second
     Then I should see all of:
       | Use | Kleinian groups |
     When I click on 'Create'
+    And I wait for 4 of 'Item' to exist
+    And I view the project with title 'Scanning'
     Then I should see all of:
       | Maskit | Bernard | 1153448 | 515 M379K |
+    And the item with fields should exist:
+      | barcode        | title           | author          | bib_id  | call_number |
+      | 30112017234789 | Kleinian groups | Maskit, Bernard | 1153448 | 515 M379K   |
 
-  Scenario: A barcode with no catalog entry shows a warning message.
+  # Simulate an unsuccessful Alma catalog lookup and verify
+  # that the librarian receives the expected warning.
+  @catalog_lookup
+  Scenario: A barcode with no catalog entry shows a warning message
     Given I am logged in as a project_mgr
     When I view the project with title 'Scanning'
     And I click on 'Add Item'
     And I fill in fields:
       | Barcode | 30112017234788 |
-    And I wait 1 second
     Then I should see 'Warning! The barcode you are attempting to retrieve is not available in the library catalog.'
 
   Scenario: See items from a batch
@@ -131,6 +154,3 @@ Feature: Project Items
     When I view the project with title 'Scanning'
     And I click on 'Clone'
     Then I should be on the new item page
-
-
-

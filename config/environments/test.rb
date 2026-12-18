@@ -53,11 +53,12 @@ MedusaCollectionRegistry::Application.configure do
 
   #config.eager_load = true
   config.eager_load = false
-  config.cache_store = :mem_cache_store
+
+  # Use the Memcached service in the Docker test environment.
+  # Required for session persistence across HTTP requests.
+  config.cache_store = :mem_cache_store, "memcached:11211"
 
   config.colorize_logging = false
-
-  config.middleware.use RackSessionAccess::Middleware
 
   #disable asset compilation during tests
   # config.assets.compile = false

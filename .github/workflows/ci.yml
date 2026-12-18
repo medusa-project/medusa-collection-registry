@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - '**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Run ${{ matrix.name }} Tests in Docker
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        include:
+          - name: RSpec
+            suite: rspec
+
+          - name: Cucumber
+            suite: cucumber
+
+    env:
+      TEST_SUITE: ${{ matrix.suite }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: |
+          docker compose -f docker-compose.test.yml config --quiet
+
+      - name: Build and run tests
+        run: |
+          docker compose -f docker-compose.test.yml up \
+            --build \
+            --exit-code-from medusa-test \
+            --abort-on-container-exit
+
+      - name: Display container logs on failure
+        if: failure()
+        run: |
+          docker compose -f docker-compose.test.yml logs --tail=300
+
+      - name: Clean up Docker resources
+        if: always()
+        run: |
+          docker compose -f docker-compose.test.yml down \
+            --volumes \
+            --remove-orphans

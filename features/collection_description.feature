@@ -36,20 +36,21 @@ Feature: Collection description
     When I view the collection with title 'dogs'
     Then I should be on the view page for the collection with title 'dogs'
 
+  # Representative images and items are no longer managed in Medusa.
+  # Historical metadata remains in the database, but these fields
+  # are no longer editable through the collection form.
   Scenario: Edit a collection
     When I edit the collection with title 'dogs'
     And I fill in fields:
       | Description                                                   | Puppy stuff                    |
       | Internal collection description (suppressed from public view) | Internal puppy stuff           |
       | External ID                                                   | external-puppy-id              |
-      | Representative image                                          | my_image_url                   |
-      | Representative item                                           | my_item_url                    |
       | Physical Collection link (finding aid or catalog record)      | http://physical.collection.url |
     And I check 'Open collection metadata to public list of collections'
     And I press 'Update'
     Then I should be on the view page for the collection with title 'dogs'
     And I should see all of:
-      | Puppy stuff | Internal puppy stuff | external-puppy-id | my_image_url | my_item_url | http://physical.collection.url |
+      | Puppy stuff | Internal puppy stuff | external-puppy-id | http://physical.collection.url |
     And I should see none of:
       | Dog stuff | external-dogs-id |
 

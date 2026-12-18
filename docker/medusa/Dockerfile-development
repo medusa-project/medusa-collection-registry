@@ -1,43 +1,44 @@
-FROM ubuntu:22.04
-FROM ruby:3.1.2
-
-# Copy the wait-for-it.sh script to /usr/local/bin and make it executable.
-# This script is essential for ensuring that dependent services (like databases or message queues)
-# are fully up and running before starting the application. This prevents connection errors
-# during startup and improves the reliability of the application in a Docker environment.
-# Other developers can download the script using the following command:
-# curl -o scripts/wait-for-it.sh https://raw.githubusercontent.com/vishnubob/wait-for-it/master/wait-for-it.sh
-COPY script/wait-for-it.sh /usr/local/bin/wait-for-it
-RUN chmod +x /usr/local/bin/wait-for-it
+# Ruby 3.4.13 for Rails 8.1.
+FROM ruby:3.4.13-bookworm
 
 ARG rails_env=development
-ENV RAILS_ENV=$rails_env
+ENV RAILS_ENV=${rails_env}
 ENV RAILS_LOG_TO_STDOUT=true
 ENV RAILS_SERVE_STATIC_FILES=true
 
-# Update package list and install necessary packages
-RUN apt-get update && apt-get install -y \
-    systemd \
+# System packages required by Medusa and native gems.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
     nodejs \
+    yarnpkg \
     libmemcached-dev \
     libmagic-dev \
-    yarn \
+    libpq-dev \
+    liblmdb-dev \
     postgresql-client \
     memcached \
-    && apt-get clean \
+    && ln -sf /usr/bin/yarnpkg /usr/local/bin/yarn \
     && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Used by the development Docker Compose startup command.
+COPY script/wait-for-it.sh /usr/local/bin/wait-for-it
+RUN chmod +x /usr/local/bin/wait-for-it
+
+# Install gems inside Docker.
+COPY Gemfile Gemfile.lock ./
+RUN bundle install --jobs 4 --retry 3
+
+# Preserve existing Medusa settings initialization.
+COPY docker-entrypoint.sh /usr/bin/docker-entrypoint.sh
+RUN chmod +x /usr/bin/docker-entrypoint.sh
+
+ENTRYPOINT ["docker-entrypoint.sh"]
+
+COPY . ./
 
 EXPOSE 3000
 
-# This is a host volume.
-WORKDIR /app
-
-COPY Gemfile /tmp
-COPY Gemfile.lock /tmp
-RUN cd /tmp \
-    && gem install bundler \
-    && bundle install \
-    && cd /app
-
-# Everything else has to be done in the entry command because /app will be
-# empty until we launch via docker compose.
+CMD ["sh", "-c", "rm -f tmp/pids/server.pid && exec bundle exec rails server -b 0.0.0.0"]
