@@ -1,19 +1,27 @@
 #!/bin/bash
 set -e
 
-# Initialize Solr configuration for fresh checkouts.
+cd /app
+
+# Initialize Rails test configuration.
+if [ ! -f config/settings/test.local.yml ]; then
+  echo "Creating test.local.yml from test-local-ci.yml..."
+  cp config/settings/test-local-ci.yml config/settings/test.local.yml
+fi
+
+# Initialize Solr configuration.
 if [ ! -f config/sunspot.yml ]; then
   echo "Creating sunspot.yml from sunspot.yml.template..."
   cp config/sunspot.yml.template config/sunspot.yml
 fi
 
 # Wait for dependent services.
-wait-for-it postgres:5432 -- echo "PostgreSQL is up"
-wait-for-it memcached:11211 -- echo "Memcached is up"
-wait-for-it rabbitmq:5672 -- echo "RabbitMQ is up"
-wait-for-it sunspot:8983 -- echo "Solr is up"
-wait-for-it sqs-mock:9324 -- echo "SQS Mock is up"
-wait-for-it minio:9000 -- echo "MinIO is up"
+wait-for-it postgres:5432 --strict -- echo "PostgreSQL is up"
+wait-for-it memcached:11211 --strict -- echo "Memcached is up"
+wait-for-it rabbitmq:5672 --strict -- echo "RabbitMQ is up"
+wait-for-it sunspot:8983 --strict -- echo "Solr is up"
+wait-for-it sqs-mock:9324 --strict -- echo "SQS Mock is up"
+wait-for-it minio:9000 --strict -- echo "MinIO is up"
 
 # Initialize S3-compatible test storage.
 echo "Initializing S3 test storage..."
