@@ -15,6 +15,7 @@ Feature: Viewing CFS file information and content
       | Dogs  | BitLevelFileGroup |
     And the file group titled 'Dogs' has cfs root 'dogs/places' and delayed jobs are run
 
+  # Verify file metadata and historical fixity results.
   Scenario: View cfs file
     Given the uuid of the cfs file with name 'grass.jpg' is '3da0fae0-e3fa-012f-ac10-005056b22849-8'
     And the cfs file with name 'grass.jpg' has child fixity check results with fields:
@@ -28,6 +29,7 @@ Feature: Viewing CFS file information and content
     And I should see all of:
       | ok | bad |
 
+  # Verify authorized file downloads and actual file contents.
   Scenario: Download cfs file
     When I view the cfs file for the file group titled 'Dogs' for the path 'grass.jpg'
     And I click on 'Download file'
@@ -52,7 +54,8 @@ Feature: Viewing CFS file information and content
     When I download the cfs file for the file group titled 'Dogs' for the path 'grass.jpg'
     Then I should have downloaded the fixture file 'grass.jpg'
 
-  Scenario: View cfs file
+  # Verify authorized inline viewing of preserved files.
+  Scenario: View cfs file inline
     When I view the cfs file for the file group titled 'Dogs' for the path 'grass.jpg'
     And I click on 'View'
     Then I should have viewed the fixture file 'grass.jpg'
@@ -63,16 +66,20 @@ Feature: Viewing CFS file information and content
     And I click on 'View'
     Then I should have viewed the fixture file 'grass.jpg'
 
-  Scenario: No view link for users
+  # The FITS metadata View button is separate from the preserved
+  # file content View button. Check content URLs specifically.
+  Scenario: No file content view link for ordinary users
     Given I relogin as a user
     When I view the cfs file for the file group titled 'Dogs' for the path 'grass.jpg'
-    Then I should not see a 'View' link
+    Then I should not see a file content view link for the cfs file at path 'grass.jpg' for the file group titled 'Dogs'
 
   Scenario: No download link for users
     Given I relogin as a user
     When I view the cfs file for the file group titled 'Dogs' for the path 'grass.jpg'
     Then I should not see a 'Download' link
 
+  # Verify application-level authorization independently of
+  # whether the interface displays View or Download buttons.
   Scenario: Deny download and view permissions to public and users
     Then deny object permission on the cfs file with name 'grass.jpg' to users for action with redirection:
       | public user | view, download | authentication |
@@ -91,6 +98,8 @@ Feature: Viewing CFS file information and content
     Then I should see all of:
       | File format: incorrect extension | File size: has changed |
 
+  # FITS results are supplied by the external Medusa Assessor.
+  # Use fixture XML to verify the registry's display behavior.
   Scenario: View FITS for file
     Given the cfs file at path 'grass.jpg' for the file group titled 'Dogs' has fits attached
     When I view the cfs file for the file group titled 'Dogs' for the path 'grass.jpg'
@@ -107,8 +116,8 @@ Feature: Viewing CFS file information and content
     And I click on 'Events'
     Then I should be viewing events for the cfs file with name 'grass.jpg'
 
-  #Of course this only works because there is only one cfs file set up - we're testing the presence of the
-  #link and its general function, not the randomness
+  # Only one CFS file exists in this scenario.
+  # Verify the link and navigation, rather than randomness.
   Scenario: View random file
     When I go to the dashboard
     And I click on 'Random File'

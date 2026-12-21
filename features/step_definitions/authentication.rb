@@ -1,3 +1,9 @@
+# frozen_string_literal: true
+
+# Authentication step definitions for Medusa.
+# Uses OmniAuth Developer Strategy instead of the
+# legacy OmniAuth Identity strategy.
+
 Given /^I am logged in as '([^']*)'$/ do |uid|
   login_user(uid: uid)
 end
@@ -12,15 +18,15 @@ Given /^I relogin as (.*)$/ do |login_type|
 end
 
 Given /^I am not logged in$/ do
-  visit '/logout'
+  visit logout_path
 end
 
 Then /^I should be on the login page$/ do
-  current_path.should == '/auth/identity'
+  expect(page).to have_current_path(login_path)
 end
 
 Given /^I logout$/ do
-  visit '/logout'
+  visit logout_path
 end
 
 Given(/^I provide basic authentication$/) do
@@ -29,19 +35,44 @@ end
 
 private
 
+# Authenticate a test user through OmniAuth Developer.
 def login_user(opts = {})
+  raise 'Authentication mocking requires the test environment' unless Rails.env.test?
+
   opts[:email] ||= opts[:uid] if opts[:uid]
-  user = User.find_by(uid: opts[:uid]) || FactoryBot.create(:user, opts)
 
-  identity = Identity.find_or_create_by(name: user.email, email: user.email)
-  salt = BCrypt::Engine.generate_salt
-  encrypted_password = BCrypt::Engine.hash_secret(user.email, salt)
-  identity.password_digest = encrypted_password
-  identity.update(password: user.email, password_confirmation: user.email)
-  identity.save!
+  # Preserve existing FactoryBot users and role conventions.
+  user = User.find_by(uid: opts[:uid]) ||
+         FactoryBot.create(:user, opts)
 
-  visit(login_path)
-  fill_in('auth_key', with: user.email)
-  fill_in('password', with: user.email) #this is to accommodate the identity strategy
-  click_button('Connect')
+  # Configure the authentication response expected by
+  # SessionsController#create.
+  OmniAuth.config.mock_auth[:developer] =
+    OmniAuth::AuthHash.new(
+      provider: 'developer',
+      uid: user.uid,
+      info: {
+        email: user.email,
+        name: user.netid
+      }
+    )
+
+  # Initiate the OmniAuth request phase.
+  # Test mode automatically redirects to the callback.
+  visit '/auth/developer'
+
+  # Verify that the login flow reached its expected destination.
+  expect(page).to have_current_path(root_path)
+
+  # Fail immediately if authentication was unsuccessful.
+  # Avoid allowing public-page scenarios to pass anonymously.
+  expect(page).to have_no_current_path(login_path)
+  expect(page).to have_no_current_path('/auth/failure')
+
+  if Capybara.current_driver == :rack_test
+    session = page.driver.request.env['rack.session']
+
+    expect(session[:current_user_id]).to eq(user.id),
+      "OmniAuth failed to establish a session for #{user.uid}"
+  end
 end

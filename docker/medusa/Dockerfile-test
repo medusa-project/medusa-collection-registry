@@ -1,48 +1,55 @@
-FROM ruby:3.1.2
+# Ruby 3.4.13 for Rails 8.1
+FROM ruby:3.4.13-bookworm
 
-# Set environment variables
+# Test environment
 ENV RAILS_ENV=test
-ENV BUNDLER_VERSION=2.3.14
+ENV RAILS_LOG_TO_STDOUT=true
+ENV RAILS_SERVE_STATIC_FILES=true
 
-# Install dependencies
-# Pin apt sources for the legacy Bullseye-based Ruby 3.1.2 CI image until the app Ruby version is upgraded.
-RUN set -eux; \
-  printf '%s\n' \
-    'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260831T235959Z/ bullseye main' \
-    'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20260831T235959Z/ bullseye-updates main' \
-    'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20260831T235959Z/ bullseye-security main' \
-    > /etc/apt/sources.list; \
-  apt-get -o Acquire::Check-Valid-Until=false update; \
-  apt-get install -y --no-install-recommends \
+# Browser paths for Cucumber/Selenium
+ENV CHROME_BIN=/usr/bin/chromium
+
+# Install dependencies required by Medusa and Cucumber
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
     nodejs \
+    yarnpkg \
+    curl \
+    ca-certificates \
     libmemcached-dev \
     libmagic-dev \
-    yarn \
-    curl \
+    libpq-dev \
+    liblmdb-dev \
     postgresql-client \
-    memcached; \
-  apt-get clean; \
-  rm -rf /var/lib/apt/lists/*
+    memcached \
+    chromium \
+    chromium-driver \
+    fonts-liberation \
+    && ln -sf /usr/bin/yarnpkg /usr/local/bin/yarn \
+    && rm -rf /var/lib/apt/lists/*
 
-# Set the working directory
+# Verify browser installation
+RUN chromium --version && chromedriver --version
+
+# Application directory
 WORKDIR /app
 
-# Copy Gemfile and Gemfile.lock
+# Install Ruby gems from the updated lockfile
 COPY Gemfile Gemfile.lock ./
-
-# Install Ruby gems
-RUN gem install bundler:$BUNDLER_VERSION && bundle install --jobs=4 --retry=3
+RUN bundle install --jobs 4 --retry 3
 
 # Copy application code
-COPY . .
+COPY . ./
 
-# Copy the wait-for-it script
+# Install wait-for-it
 COPY script/wait-for-it.sh /usr/local/bin/wait-for-it
 RUN chmod +x /usr/local/bin/wait-for-it
 
-# Copy the entrypoint script
+# Install existing test entrypoint
 COPY docker-entrypoint-test.sh /usr/local/bin/docker-entrypoint-test
 RUN chmod +x /usr/local/bin/docker-entrypoint-test
 
-# Command to run the entrypoint script and execute tests
+# Default: run RSpec
+# Cucumber can be invoked through Docker Compose.
 CMD ["/usr/local/bin/docker-entrypoint-test", "bundle", "exec", "rspec"]

@@ -1,13 +1,13 @@
 Feature: Static content
-  In order to present static information about medusa to the public
+  In order to present static information about Medusa to the public
   As a librarian
   I want to be able to render and edit static content
 
-  #Note that these tests assume the seeded values of the static pages
+  # These scenarios assume the seeded values of the static pages.
 
   Scenario: Landing page
     Given I am not logged in
-    And I visit the static page 'landing'
+    When I visit the static page 'landing'
     Then I should be on the static page 'landing'
     And I should see 'Landing page'
 
@@ -16,7 +16,7 @@ Feature: Static content
     When I visit the static page 'landing'
     Then I should see 'Edit'
 
-  Scenario: Non admin does not have a link to edit static page
+  Scenario: Non-admin does not have a link to edit static page
     Given I am logged in as a manager
     When I visit the static page 'landing'
     Then I should not see 'Edit'
@@ -32,19 +32,18 @@ Feature: Static content
     And I should see 'New text'
     And I should not see 'Landing page'
 
-  Scenario: Non admin cannot update static page
+  Scenario: Non-admin cannot update static page
     Then a manager is unauthorized to update the static page 'landing'
 
+  # The feedback page requires an authenticated Medusa user.
   Scenario: Feedback form
+    Given I am logged in as a user
     When I visit the static page 'feedback'
     And I fill in fields:
-      | Your name          | Joebob Robertson  |
-      | Your email address | jbobr@example.com |
-      | Your feedback      | Hi there          |
+      | Your name          | Joebob Robertson   |
+      | Your email address | jbobr@example.com  |
+      | Your feedback      | Hi there           |
     And I click on 'Send'
     Then 'jbobr@example.com' should receive an email with subject 'Medusa: Feedback confirmation'
     And the feedback address should receive an email with subject /Medusa: Feedback/ matching all of:
       | Joebob Robertson | jbobr@example.com | Hi there |
-
-
-
