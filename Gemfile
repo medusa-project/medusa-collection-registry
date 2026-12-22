@@ -67,7 +67,8 @@ gem 'csv'
 gem 'jbuilder'
 gem 'marcel'
 gem 'net-ldap'
-gem 'nokogiri', '>= 1.10.4'
+# Compile from source for Rocky Linux 8 (GLIBC 2.28) compatibility.
+gem 'nokogiri', '>= 1.10.4', force_ruby_platform: true
 gem 'omniauth'
 gem 'omniauth-shibboleth'
 gem 'rails-jquery-autocomplete'

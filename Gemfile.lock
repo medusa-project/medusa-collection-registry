@@ -1634,6 +1634,7 @@ GEM
       mime-types-data (~> 3.2015)
     mime-types-data (3.2022.0105)
     mini_mime (1.1.5)
+    mini_portile2 (2.8.9)
     minitest (6.1.0)
       drb (~> 2.0)
       prism (>= 1.5, < 3)
@@ -1654,13 +1655,8 @@ GEM
       net-protocol
     net-ssh (7.0.1)
     nio4r (2.7.5)
-    nokogiri (1.19.7-aarch64-linux-gnu)
-      racc (~> 1.4)
-    nokogiri (1.19.7-arm64-darwin)
-      racc (~> 1.4)
-    nokogiri (1.19.7-x86_64-darwin)
-      racc (~> 1.4)
-    nokogiri (1.19.7-x86_64-linux-gnu)
+    nokogiri (1.19.7)
+      mini_portile2 (~> 2.8.2)
       racc (~> 1.4)
     oink (0.10.1)
       activerecord
@@ -1689,6 +1685,7 @@ GEM
       prettyprint
     pr_geohash (1.0.0)
     prettyprint (0.2.1)
+    prism (2.1.0)
     prism (2.1.0-aarch64-linux-gnu)
     prism (2.1.0-arm64-darwin)
     prism (2.1.0-x86_64-darwin)
@@ -1916,6 +1913,7 @@ GEM
 PLATFORMS
   aarch64-linux
   arm64-darwin-23
+  ruby
   x86_64-darwin-21
   x86_64-darwin-22
   x86_64-darwin-23
